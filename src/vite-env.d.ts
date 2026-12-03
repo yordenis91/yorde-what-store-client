@@ -3,6 +3,7 @@
 interface ImportMetaEnv {
   readonly VITE_API_URL?: string
   readonly VITE_STOREFRONT_ROOT_DOMAIN?: string
+  readonly VITE_SENTRY_DSN?: string
 }
 
 interface ImportMeta {
@@ -14,5 +15,7 @@ interface Window {
   __APP_CONFIG__?: {
     apiUrl?: string
     storefrontRootDomain?: string
+    sentryDsn?: string
+    sentryEnvironment?: string
   }
 }

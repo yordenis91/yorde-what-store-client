@@ -11,10 +11,16 @@ API_URL="${VITE_API_URL:-/api/v1}"
 # reachable only at /store/<slug>.
 ROOT_DOMAIN="${VITE_STOREFRONT_ROOT_DOMAIN:-}"
 
+# Optional error reporting. Empty disables it (the bundle skips loading Sentry).
+SENTRY_DSN="${SENTRY_DSN:-}"
+SENTRY_ENVIRONMENT="${SENTRY_ENVIRONMENT:-production}"
+
 cat > "$CONFIG_FILE" <<EOF
 window.__APP_CONFIG__ = {
   apiUrl: '${API_URL}',
   storefrontRootDomain: '${ROOT_DOMAIN}',
+  sentryDsn: '${SENTRY_DSN}',
+  sentryEnvironment: '${SENTRY_ENVIRONMENT}',
 }
 EOF
 
@@ -96,3 +102,53 @@ SITEMAP_UPSTREAM="${SITEMAP_UPSTREAM:-$PRERENDER_UPSTREAM}"
 echo "[entrypoint] link-preview prerender: ${PRERENDER_UPSTREAM:-disabled}"
 echo "[entrypoint] uploads proxy: ${UPLOADS_UPSTREAM:-disabled (will 502)}"
 echo "[entrypoint] sitemap proxy: ${SITEMAP_UPSTREAM:-disabled (will 502)}"
+
+# ---------------------------------------------------------------------------
+# Security response headers (HSTS + Content-Security-Policy).
+#
+# Generated here, not hardcoded in nginx.conf, because two parts of the policy
+# depend on the environment: connect-src must allow the Sentry ingest host
+# (taken from SENTRY_DSN) and the API origin when it is not same-origin.
+#
+# nginx does not inherit add_header into a location that sets its own, so
+# nginx.conf includes this file from the server block AND from every location
+# that adds a header (Cache-Control) — otherwise the HTML, the one response the
+# CSP exists for, would be the one without it.
+#
+# CSP_REPORT_ONLY=true sends the policy as Content-Security-Policy-Report-Only
+# (the browser logs violations to the console but blocks nothing): the escape
+# hatch if a legitimate integration turns out to be blocked.
+# HSTS_INCLUDE_SUBDOMAINS=true also pins every store subdomain to HTTPS; enable
+# it only once the wildcard certificate is working.
+# ---------------------------------------------------------------------------
+CONNECT_EXTRA=""
+case "$API_URL" in
+  http://*|https://*)
+    CONNECT_EXTRA="$CONNECT_EXTRA $(printf '%s' "$API_URL" | sed -E 's#^(https?://[^/]+).*#\1#')"
+    ;;
+esac
+if [ -n "$SENTRY_DSN" ]; then
+  CONNECT_EXTRA="$CONNECT_EXTRA $(printf '%s' "$SENTRY_DSN" | sed -E 's#^(https?://)[^@/]*@([^/]+).*#\1\2#')"
+fi
+
+CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'${CONNECT_EXTRA}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+
+CSP_HEADER="Content-Security-Policy"
+if [ "${CSP_REPORT_ONLY:-false}" = "true" ]; then
+  CSP_HEADER="Content-Security-Policy-Report-Only"
+fi
+
+HSTS="max-age=31536000"
+if [ "${HSTS_INCLUDE_SUBDOMAINS:-false}" = "true" ]; then
+  HSTS="${HSTS}; includeSubDomains"
+fi
+
+cat > /etc/nginx/security-headers.conf <<EOF
+add_header Strict-Transport-Security "${HSTS}" always;
+add_header ${CSP_HEADER} "${CSP}" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+EOF
+
+echo "[entrypoint] security headers: ${CSP_HEADER}, HSTS ${HSTS}"

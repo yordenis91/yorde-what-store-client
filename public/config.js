@@ -9,4 +9,6 @@
 window.__APP_CONFIG__ = {
   apiUrl: '__VITE_API_URL__',
   storefrontRootDomain: '__VITE_STOREFRONT_ROOT_DOMAIN__',
+  sentryDsn: '__SENTRY_DSN__',
+  sentryEnvironment: '__SENTRY_ENVIRONMENT__',
 }
