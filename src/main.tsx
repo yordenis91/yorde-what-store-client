@@ -6,7 +6,10 @@ import { Toaster } from 'sonner'
 import '@/i18n'
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 import App from './App.tsx'
+import { initMonitoring } from './monitoring'
 import './index.css'
+
+initMonitoring()
 
 const queryClient = new QueryClient({
   defaultOptions: {

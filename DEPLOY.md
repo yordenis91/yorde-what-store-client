@@ -225,6 +225,27 @@ UPLOADS_UPSTREAM=yws_api:3000
 SITEMAP_UPSTREAM=yws_api:3000
 ```
 
+Variables opcionales del servicio `web`:
+
+```env
+SENTRY_DSN=https://<clave>@<org>.ingest.sentry.io/<proyecto>   # vacío = sin reporte de errores
+SENTRY_ENVIRONMENT=production
+CSP_REPORT_ONLY=false            # true = la CSP solo avisa en la consola, no bloquea
+HSTS_INCLUDE_SUBDOMAINS=false    # true = fija HTTPS también en los subdominios de tienda
+```
+
+- **Sentry** solo captura errores (sin trazas ni grabación de sesión) y recorta la
+  query string de las URLs, donde viajan los tokens de restablecimiento e invitación.
+  Usa un proyecto de Sentry distinto al de la API. El SDK se descarga solo si hay DSN.
+- **CSP y HSTS** los genera `docker-entrypoint.sh` y nginx los envía en todas las
+  respuestas. La política no permite scripts de terceros; `connect-src` incluye
+  solo el propio origen, el host de Sentry y el origen de `VITE_API_URL` si es
+  absoluto. Si una integración nueva queda bloqueada, pon `CSP_REPORT_ONLY=true`,
+  redespliega y revisa la consola del navegador mientras la ajustas.
+- **`HSTS_INCLUDE_SUBDOMAINS`**: actívala solo cuando el certificado comodín
+  (sección 7) funcione. Una vez que un navegador recibe HSTS, rechaza HTTP
+  durante un año.
+
 `VITE_API_URL` es una ruta relativa a propósito: el navegador la resuelve contra
 el origen actual, así que el mismo contenedor sirve `tudominio.com` y cualquier
 subdominio de tienda, sin reconstruir la imagen.
